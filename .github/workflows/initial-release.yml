@@ -1,0 +1,42 @@
+name: Initial Android release
+
+on:
+  push:
+    branches: [main]
+    paths: [.github/workflows/initial-release.yml]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: initial-android-release
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      RELEASE_COMMIT: ${{ github.sha }}
+    steps:
+      - name: Verify and publish the existing signed APK
+        run: |
+          set -euo pipefail
+          if gh release view v0.1.0 >/dev/null 2>&1; then
+            gh release download v0.1.0 -p mtg-table-0.1.0.apk -p SHA256SUMS.txt
+          else
+            curl --fail --silent --show-error --location \
+              https://mtg.skadoosh.dev/download/mtg-table-0.1.0.apk -o mtg-table-0.1.0.apk
+            curl --fail --silent --show-error --location \
+              https://mtg.skadoosh.dev/download/SHA256SUMS.txt -o SHA256SUMS.txt
+          fi
+          printf '%s\n' 'adf51e03232869b60d92c12ed1b34b89ade7081c62c8ef2bc48db5dff7581dad  mtg-table-0.1.0.apk' | diff - SHA256SUMS.txt
+          sha256sum --check --strict SHA256SUMS.txt
+          if ! gh release view v0.1.0 >/dev/null 2>&1; then
+            gh release create v0.1.0 mtg-table-0.1.0.apk SHA256SUMS.txt \
+              --target "$RELEASE_COMMIT" --title 'MTG Table 0.1.0 for Android' \
+              --notes 'First Android release. Supports Android 15 and newer, life totals, commander damage, poison, shared displays, and Treachery. Back keeps your seat, and revealing a hidden role requires confirmation.'
+          fi
